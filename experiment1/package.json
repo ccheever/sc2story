@@ -1,0 +1,25 @@
+{
+  "name": "sc2-damage-analyzer",
+  "version": "1.0.0",
+  "description": "Analyze StarCraft 2 replays for per-unit damage and kill statistics",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "analyze": "bun run src/index.ts",
+    "start": "bun run src/index.ts"
+  },
+  "bin": {
+    "sc2-damage": "./src/index.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "cli-table3": "^0.6.5",
+    "s2protocol": "^1.0.0"
+  }
+}

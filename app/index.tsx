@@ -25,9 +25,9 @@ export default function HomeScreen() {
         </Link>
       </View>
 
-      <View style={styles.uploadSection}>
-        <Text style={styles.uploadText}>
-          Drop a .SC2Replay file here or click to upload
+      <View style={styles.infoBox}>
+        <Text style={styles.infoText}>
+          Drop a .SC2Replay file here to get started
         </Text>
       </View>
     </View>
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     color: '#666',
     fontSize: 14,
   },
-  uploadSection: {
+  infoBox: {
     borderWidth: 2,
     borderColor: '#333',
     borderStyle: 'dashed',
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     maxWidth: 500,
     alignItems: 'center',
   },
-  uploadText: {
+  infoText: {
     color: '#666',
     fontSize: 16,
   },

@@ -1,41 +1,33 @@
 import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
-import { useGameStore } from '@/lib/game-state/store';
-import { DEMO_PLAYERS, generateDemoUnits, DEMO_ECONOMY_SNAPSHOTS } from '@/lib/game-state/demo-data';
-
-// Dynamically import ReplayCanvas only on web
-let ReplayCanvas: React.ComponentType<{ gameTime: number }> | null = null;
-if (Platform.OS === 'web') {
-  ReplayCanvas = require('@/components/viewer/ReplayCanvas').ReplayCanvas;
-}
+import { ReplayUploader } from '@/components/ReplayUploader';
+import { PlayerPanel } from '@/components/viewer/PlayerPanel';
+import type { GameState } from '@/lib/game-state/types';
 
 export default function ViewerScreen() {
-  const {
-    isLoaded,
-    isPlaying,
-    currentTime,
-    duration,
-    playbackSpeed,
-    selectedUnitId,
-    units,
-    loadReplay,
-    setCurrentTime,
-    play,
-    pause,
-    setPlaybackSpeed,
-  } = useGameStore();
+  const [canvasError, setCanvasError] = useState<string | null>(null);
+  const [ReplayCanvasComponent, setReplayCanvasComponent] = useState<React.ComponentType<{ gameTime: number; gameState?: GameState }> | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [playbackSpeed, setPlaybackSpeedState] = useState(1);
+  const [gameState, setGameState] = useState<GameState | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Load demo data on mount
+  const duration = gameState?.duration || 600;
+
+  // Dynamically load THREE.js canvas on web only
   useEffect(() => {
-    loadReplay({
-      mapName: 'Demo Map',
-      duration: 600, // 10 minutes
-      players: DEMO_PLAYERS,
-      units: generateDemoUnits(),
-      events: [],
-      battles: [],
-      economySnapshots: DEMO_ECONOMY_SNAPSHOTS,
-    });
+    if (Platform.OS === 'web') {
+      import('@/components/viewer/ReplayCanvas')
+        .then((module) => {
+          console.log('ReplayCanvas loaded successfully');
+          setReplayCanvasComponent(() => module.ReplayCanvas);
+        })
+        .catch((err) => {
+          console.error('Failed to load ReplayCanvas:', err);
+          setCanvasError(err.message || String(err));
+        });
+    }
   }, []);
 
   // Playback timer
@@ -43,13 +35,11 @@ export default function ViewerScreen() {
     if (!isPlaying) return;
 
     const interval = setInterval(() => {
-      setCurrentTime(currentTime + 0.1 * playbackSpeed);
+      setCurrentTime((t) => Math.min(t + 0.1 * playbackSpeed, duration));
     }, 100);
 
     return () => clearInterval(interval);
-  }, [isPlaying, currentTime, playbackSpeed]);
-
-  const selectedUnit = units.find((u) => u.id === selectedUnitId);
+  }, [isPlaying, playbackSpeed]);
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -57,61 +47,64 @@ export default function ViewerScreen() {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  const handleReplayLoaded = (data: unknown) => {
+    setGameState(data as GameState);
+    setUploadError(null);
+    setCurrentTime(0);
+    setIsPlaying(true);
+  };
+
+  const handleUploadError = (error: string) => {
+    setUploadError(error);
+  };
+
   return (
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>3D Replay Viewer</Text>
-        <Text style={styles.subtitle}>
-          {isLoaded ? 'Demo Mode - Sample Units' : 'Loading...'}
-        </Text>
+        <View style={styles.headerTop}>
+          <View>
+            <Text style={styles.title}>3D Replay Viewer</Text>
+            <Text style={styles.subtitle}>
+              {gameState ? `${gameState.mapName} - ${gameState.players.map(p => p.name).join(' vs ')}` : 'Upload a replay to begin'}
+            </Text>
+          </View>
+          {gameState && (
+            <ReplayUploader onReplayLoaded={handleReplayLoaded} onError={handleUploadError} />
+          )}
+        </View>
+        {uploadError && (
+          <Text style={styles.uploadErrorText}>{uploadError}</Text>
+        )}
       </View>
 
       {/* Main viewer area */}
       <View style={styles.viewerContainer}>
-        {Platform.OS === 'web' && ReplayCanvas ? (
-          <ReplayCanvas gameTime={currentTime} />
+        {!gameState ? (
+          <View style={styles.uploadContainer}>
+            <Text style={styles.welcomeTitle}>Welcome to SC2Story</Text>
+            <Text style={styles.welcomeText}>
+              Upload a StarCraft 2 replay file to visualize the game in 3D
+            </Text>
+            <ReplayUploader onReplayLoaded={handleReplayLoaded} onError={handleUploadError} />
+          </View>
+        ) : canvasError ? (
+          <View style={styles.placeholder}>
+            <Text style={styles.errorText}>Error loading 3D viewer:</Text>
+            <Text style={styles.errorDetail}>{canvasError}</Text>
+          </View>
+        ) : ReplayCanvasComponent ? (
+          <>
+            <ReplayCanvasComponent gameTime={currentTime} gameState={gameState} />
+            {gameState.economySnapshots.length > 0 && (
+              <PlayerPanel gameState={gameState} gameTime={currentTime} />
+            )}
+          </>
         ) : (
           <View style={styles.placeholder}>
             <Text style={styles.placeholderText}>
-              3D Viewer (Web Only)
+              {Platform.OS === 'web' ? 'Loading 3D Viewer...' : '3D Viewer (Web Only)'}
             </Text>
-          </View>
-        )}
-
-        {/* Unit info panel (when unit selected) */}
-        {selectedUnit && (
-          <View style={styles.unitPanel}>
-            <Text style={styles.unitName}>{selectedUnit.type}</Text>
-            <Text style={styles.unitOwner}>
-              Owner: Player {selectedUnit.owner} ({selectedUnit.race})
-            </Text>
-            <View style={styles.statRow}>
-              <Text style={styles.statLabel}>Health:</Text>
-              <Text style={styles.statValue}>
-                {selectedUnit.currentHealth}/{selectedUnit.maxHealth}
-              </Text>
-            </View>
-            {selectedUnit.maxShields && (
-              <View style={styles.statRow}>
-                <Text style={styles.statLabel}>Shields:</Text>
-                <Text style={styles.statValue}>
-                  {selectedUnit.currentShields}/{selectedUnit.maxShields}
-                </Text>
-              </View>
-            )}
-            <View style={styles.statRow}>
-              <Text style={styles.statLabel}>Damage Dealt:</Text>
-              <Text style={styles.statValue}>{selectedUnit.damageDealt}</Text>
-            </View>
-            <View style={styles.statRow}>
-              <Text style={styles.statLabel}>Kills:</Text>
-              <Text style={styles.statValue}>{selectedUnit.kills}</Text>
-            </View>
-            <View style={styles.statRow}>
-              <Text style={styles.statLabel}>Idle Time:</Text>
-              <Text style={styles.statValue}>{selectedUnit.idleTime}s</Text>
-            </View>
           </View>
         )}
       </View>
@@ -122,10 +115,10 @@ export default function ViewerScreen() {
           {/* Play/Pause button */}
           <Pressable
             style={styles.playButton}
-            onPress={() => (isPlaying ? pause() : play())}
+            onPress={() => setIsPlaying(!isPlaying)}
           >
             <Text style={styles.playButtonText}>
-              {isPlaying ? '⏸' : '▶'}
+              {isPlaying ? '||' : '>'}
             </Text>
           </Pressable>
 
@@ -153,7 +146,7 @@ export default function ViewerScreen() {
                   styles.speedButton,
                   playbackSpeed === speed && styles.speedButtonActive,
                 ]}
-                onPress={() => setPlaybackSpeed(speed)}
+                onPress={() => setPlaybackSpeedState(speed)}
               >
                 <Text
                   style={[
@@ -181,6 +174,11 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 8,
   },
+  headerTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   title: {
     fontSize: 20,
     fontWeight: 'bold',
@@ -190,6 +188,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#666',
     marginTop: 2,
+  },
+  uploadErrorText: {
+    color: '#ff4444',
+    fontSize: 13,
+    marginTop: 8,
+  },
+  uploadContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 40,
+  },
+  welcomeTitle: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginBottom: 12,
+  },
+  welcomeText: {
+    fontSize: 16,
+    color: '#888',
+    textAlign: 'center',
+    marginBottom: 32,
+    maxWidth: 400,
   },
   viewerContainer: {
     flex: 1,
@@ -205,46 +227,21 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 20,
   },
   placeholderText: {
     color: '#444',
     fontSize: 18,
   },
-  unitPanel: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    backgroundColor: 'rgba(26, 26, 46, 0.95)',
-    borderRadius: 8,
-    padding: 16,
-    minWidth: 200,
-    borderWidth: 1,
-    borderColor: '#444',
+  errorText: {
+    color: '#ff4444',
+    fontSize: 16,
+    marginBottom: 8,
   },
-  unitName: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 4,
-  },
-  unitOwner: {
+  errorDetail: {
+    color: '#888',
     fontSize: 12,
-    color: '#888',
-    marginBottom: 12,
-  },
-  statRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  statLabel: {
-    color: '#888',
-    fontSize: 13,
-  },
-  statValue: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '500',
+    textAlign: 'center',
   },
   controls: {
     backgroundColor: '#1a1a2e',
@@ -266,8 +263,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   playButtonText: {
-    fontSize: 20,
+    fontSize: 18,
     color: '#000',
+    fontWeight: 'bold',
   },
   timeline: {
     flex: 1,

@@ -152,3 +152,12 @@ export const UNIT_VISUALS: Record<string, UnitVisual> = {
   SpineCrawler: { geometry: 'cylinder', width: 1.0, height: 2.5, depth: 1.0 },
   SporeCrawler: { geometry: 'cylinder', width: 1.0, height: 2.5, depth: 1.0 },
 };
+
+// Get unit config for rendering, with fallback to default
+export function getUnitConfig(unitType: string): { size: number; height: number } {
+  const visual = UNIT_VISUALS[unitType] || UNIT_VISUALS.default;
+  return {
+    size: visual.width,
+    height: visual.height,
+  };
+}
